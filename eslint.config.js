@@ -10,7 +10,6 @@ export default [
       globals: {
         ...globals.node,
         ...globals.es2021,
-        debug: true,
       },
     },
     rules: {

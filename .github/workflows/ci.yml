@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [22, 24, 26]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - name: dist/yves.js is up to date
+        run: git diff --exit-code dist/yves.js
+
+  # The library itself supports Node 20 (engines); the dev tools need 22.12+.
+  runtime-node-20:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci --omit=dev --ignore-scripts
+      - run: node -e "import('./lib/yves.mjs').then(({ default: y }) => { const s = y.inspector({ stream: null, colors: false })({ a: [1, new Map([[1, 2]])] }, null, { pretty: false }); if (s !== '{ a: [ 1, new Map([ [ 1, 2 ] ]) ] }') { console.error(s); process.exit(1) } })"

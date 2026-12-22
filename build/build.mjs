@@ -13,7 +13,6 @@ await build({
   platform: 'browser',
   format: 'iife',
   globalName: '__yves',
-  inject: ['build/shims.mjs'],
   logLevel: 'warning',
   banner: {
     js: '(function (root, factory) {\n' +

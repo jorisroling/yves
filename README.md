@@ -10,7 +10,7 @@ Handles circular objects, pretty-prints object literals, and supports ANSI color
 npm install yves
 ```
 
-Requires Node.js >= 18.
+Requires Node.js >= 20. `dist/yves.js` is a UMD build for a `<script>` tag (`window.yves.default`).
 
 ## Usage
 
@@ -78,7 +78,7 @@ Set `styles: false` to disable all styling. Set `colors: false` to disable ANSI 
 | `escape` | `true` | Escape invisible characters in strings |
 | `json` | `false` | Use JSON-style output (double-quoted keys and strings) |
 | `sortKeys` | `false` | Sort object keys alphabetically |
-| `sorted` | `false` | Deep-sort the input object before inspecting |
+| `sorted` | `false` | Sort object keys at every level, locale-aware (`localeCompare`) |
 
 ### Truncation
 
@@ -110,9 +110,8 @@ yves.inspect(obj, 'filtered', {
 | Option | Default | Description |
 |--------|---------|-------------|
 | `stream` | `process.stdout` | Writable stream, or `null` to return the string |
-| `colors` | auto-detected | Enable ANSI color codes |
+| `colors` | auto-detected | Enable ANSI color codes. Detection honours `YVES_COLORS`, `NO_COLOR` and `FORCE_COLOR` (`0`/`false` turns them off) |
 | `html` | `false` | Output HTML `<span>` tags instead of ANSI codes |
-| `decycle` | `true` | Safely handle circular references |
 
 ## HTML output
 
@@ -153,10 +152,20 @@ yves.console_unset()   // restore original console
 - **`yves.inspector(options?)`** -- returns a reusable inspect function
 - **`yves.options(opts)`** -- update global defaults
 - **`yves.stylize(str, style, options)`** -- apply a single ANSI/HTML style
-- **`yves.typeOf(value)`** -- enhanced `typeof` (distinguishes array, regexp, date, buffer, null, bigint)
+- **`yves.typeOf(value)`** -- enhanced `typeof` (distinguishes array, regexp, date, buffer, map, set, error, null, bigint, symbol; also for values from another realm)
 - **`yves.debugger(namespace)`** -- create a [debug](https://github.com/visionmedia/debug) logger
 - **`yves.console(namespace?)`** -- hijack console with debug-powered output
 - **`yves.console_unset()`** -- restore original console methods
+
+## Upgrading from 1.x
+
+- Circular references always print as dot markers (`self: .`, `ref: ..`). The `decycle` option is gone; the old JSON round trip turned dates into strings and dropped functions.
+- An object that appears twice without a cycle prints in full both times; 1.x printed `'[Circular]'`.
+- `showHidden` was inverted in 1.x. Non-enumerable properties are now hidden unless `showHidden: true`.
+- Map, Set, Error and Symbol have their own output: `new Map([ [ 'k', 1 ] ])`, `new Set([ 1 ])`, `new Error('boom')`, `Symbol(x)`.
+- `yves.debugger(namespace)` no longer sets a global `debug` (`window.debug` / `global.debug`).
+- The default key is `obfuscates`, matching the option yves reads.
+- `deep-sort-object` is no longer a dependency; `sorted` sorts keys while printing.
 
 ## License
 

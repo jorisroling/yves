@@ -166,29 +166,163 @@ describe('objects', () => {
 })
 
 describe('circular references', () => {
-  it('decycles by default (strips circular properties)', () => {
+  it('marks a self reference with a dot', () => {
     const obj = { a: 1 }
     obj.self = obj
     const result = strip(inspect(obj))
     expect(result).toContain('a: 1')
-    expect(result).not.toContain('self')
-  })
-
-  it('shows dot markers with decycle disabled', () => {
-    const noCycle = yves.inspector({ stream: null, decycle: false })
-    const obj = { a: 1 }
-    obj.self = obj
-    const result = strip(noCycle(obj))
-    expect(result).toContain('a: 1')
     expect(result).toContain('self: .')
   })
 
-  it('shows depth via dot count with decycle disabled', () => {
-    const noCycle = yves.inspector({ stream: null, decycle: false })
+  it('shows depth via dot count', () => {
     const obj = {}
     obj.nested = { ref: obj }
-    const result = strip(noCycle(obj))
-    expect(result).toContain('ref: ..')
+    expect(strip(inspect(obj))).toContain('ref: ..')
+  })
+
+  it('keeps other values intact when the input has a cycle', () => {
+    const obj = { d: new Date(0), re: /a/g, n: 5n, f() {} }
+    obj.self = obj
+    const result = strip(inspect(obj, null, { pretty: false }))
+    expect(result).toContain('d: new Date("1970-01-01T00:00:00.000Z")')
+    expect(result).toContain('re: /a/g')
+    expect(result).toContain('n: 5n')
+    expect(result).toContain('f: [Function]')
+    expect(result).toContain('self: .')
+  })
+
+  it('handles a cycle through an array', () => {
+    const arr = [1]
+    arr.push(arr)
+    expect(strip(inspect(arr, null, { pretty: false }))).toBe('[ 1, . ]')
+  })
+
+  it('prints a shared (non-circular) reference in full each time', () => {
+    const shared = { x: 1 }
+    const result = strip(inspect({ p: shared, q: shared }, null, { pretty: false }))
+    expect(result).toBe('{ p: { x: 1 }, q: { x: 1 } }')
+  })
+
+  it('prints a shared array in full each time', () => {
+    const shared = [1, 2]
+    expect(strip(inspect([shared, shared], null, { pretty: false }))).toBe('[ [ 1, 2 ], [ 1, 2 ] ]')
+  })
+})
+
+describe('more types', () => {
+  it('formats Map and Set', () => {
+    const result = strip(inspect({ m: new Map([['k', 1]]), s: new Set([1, 2]) }, null, { pretty: false }))
+    expect(result).toBe('{ m: new Map([ [ \'k\', 1 ] ]), s: new Set([ 1, 2 ]) }')
+  })
+
+  it('formats empty Map and Set', () => {
+    expect(strip(inspect(new Map()))).toBe('new Map([])')
+    expect(strip(inspect(new Set()))).toBe('new Set([])')
+  })
+
+  it('marks a Map that contains itself', () => {
+    const m = new Map()
+    m.set('me', m)
+    expect(strip(inspect(m, null, { pretty: false }))).toContain('[ \'me\', .. ]')
+  })
+
+  it('formats symbols', () => {
+    expect(strip(inspect(Symbol('x')))).toBe('Symbol(x)')
+  })
+
+  it('formats errors with their class and message', () => {
+    expect(strip(inspect(new Error('boom')))).toBe('new Error(\'boom\')')
+    expect(strip(inspect(new TypeError('bad')))).toBe('new TypeError(\'bad\')')
+  })
+
+  it('formats an invalid date without throwing', () => {
+    expect(strip(inspect(new Date('nope')))).toBe('new Date(NaN)')
+  })
+
+  it('recognises values from another realm', async () => {
+    const vm = await import('node:vm')
+    const foreign = vm.runInNewContext('({ arr: [1, 2], d: new Date(0), re: /x/, m: new Map() })')
+    expect(yves.typeOf(foreign.arr)).toBe('array')
+    expect(yves.typeOf(foreign.d)).toBe('date')
+    expect(yves.typeOf(foreign.re)).toBe('regexp')
+    expect(yves.typeOf(foreign.m)).toBe('map')
+    expect(strip(inspect(foreign.arr, null, { pretty: false }))).toBe('[ 1, 2 ]')
+  })
+
+  it('typeOf names the new types', () => {
+    expect(yves.typeOf(new Map())).toBe('map')
+    expect(yves.typeOf(new Set())).toBe('set')
+    expect(yves.typeOf(new RangeError('x'))).toBe('error')
+    expect(yves.typeOf(Symbol('s'))).toBe('symbol')
+    expect(yves.typeOf(class {})).toBe('function')
+  })
+})
+
+describe('showHidden', () => {
+  const obj = { visible: 1 }
+  Object.defineProperty(obj, 'hidden', { value: 2, enumerable: false })
+
+  it('hides non-enumerable properties by default', () => {
+    const result = strip(inspect(obj))
+    expect(result).toContain('visible: 1')
+    expect(result).not.toContain('hidden')
+  })
+
+  it('shows them with showHidden: true', () => {
+    expect(strip(inspect(obj, null, { showHidden: true }))).toContain('hidden: 2')
+  })
+})
+
+describe('sorted', () => {
+  it('sorts keys at every level, locale-aware', () => {
+    const result = strip(inspect({ b: 1, a: { d: 1, C: 2 } }, null, { sorted: true, pretty: false }))
+    expect(result).toBe('{ a: { C: 2, d: 1 }, b: 1 }')
+  })
+
+  it('does not overflow on a cycle', () => {
+    const obj = { b: 1 }
+    obj.a = obj
+    expect(strip(inspect(obj, null, { sorted: true, pretty: false }))).toBe('{ a: ., b: 1 }')
+  })
+})
+
+describe('colour detection', () => {
+  const saved = { ...process.env }
+  const withEnv = (env, fn) => {
+    for (const k of ['YVES_COLORS', 'NO_COLOR', 'FORCE_COLOR']) delete process.env[k]
+    Object.assign(process.env, env)
+    try { return fn() } finally { process.env = { ...saved } }
+  }
+
+  it('YVES_COLORS=0 turns colours off', () => {
+    expect(withEnv({ YVES_COLORS: '0' }, yves.supportsColors)).toBe(false)
+  })
+
+  it('YVES_COLORS=1 turns colours on', () => {
+    expect(withEnv({ YVES_COLORS: '1' }, yves.supportsColors)).toBe(true)
+  })
+
+  it('NO_COLOR turns colours off', () => {
+    expect(withEnv({ NO_COLOR: '1', FORCE_COLOR: '1' }, yves.supportsColors)).toBe(false)
+  })
+
+  it('FORCE_COLOR turns colours on, FORCE_COLOR=0 off', () => {
+    expect(withEnv({ FORCE_COLOR: '1' }, yves.supportsColors)).toBe(true)
+    expect(withEnv({ FORCE_COLOR: '0' }, yves.supportsColors)).toBe(false)
+  })
+})
+
+describe('defaults and side effects', () => {
+  it('uses obfuscates as the default key', () => {
+    expect(yves.defaults).toHaveProperty('obfuscates', null)
+    expect(yves.defaults).not.toHaveProperty('obfuscate')
+    expect(yves.defaults).not.toHaveProperty('decycle')
+  })
+
+  it('yves.debugger does not set a global', () => {
+    const before = globalThis.debug
+    yves.debugger('yves-test-ns')
+    expect(globalThis.debug).toBe(before)
   })
 })
 
