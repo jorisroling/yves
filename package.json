@@ -27,7 +27,7 @@
   "scripts": {
     "test": "vitest run",
     "demo": "DEBUG=* node test/yves-test.js",
-    "build": "browserify -p esmify --standalone yves . > dist/yves.js",
+    "build": "node build/build.mjs",
     "lint": "eslint .",
     "prepublish": "npm run build"
   },
@@ -42,13 +42,14 @@
     "@eslint/js": "^10.0.1",
     "debug": "^4.4.3",
     "deep-sort-object": "^1.0.2",
-    "globals": "^17.7.0"
+    "globals": "^17.15.1"
   },
   "devDependencies": {
-    "browserify": "^11.2.0",
-    "eslint": "^10.8.0",
-    "esmify": "^0.1.2",
-    "shell-quote": "^1.10.0",
-    "vitest": "^4.1.10"
+    "buffer": "^6.0.3",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.17.0",
+    "process": "^0.11.10",
+    "shell-quote": "^1.12.0",
+    "vitest": "^5.1.2"
   }
 }
