@@ -36,4 +36,11 @@ jobs:
         with:
           node-version: 20
       - run: npm ci --omit=dev --ignore-scripts
-      - run: node -e "import('./lib/yves.mjs').then(({ default: y }) => { const s = y.inspector({ stream: null, colors: false })({ a: [1, new Map([[1, 2]])] }, null, { pretty: false }); if (s !== '{ a: [ 1, new Map([ [ 1, 2 ] ]) ] }') { console.error(s); process.exit(1) } })"
+      - name: inspect works without dev dependencies
+        run: |
+          node --input-type=module -e "
+            import yves from './lib/yves.mjs'
+            const s = yves.inspector({ stream: null, colors: false })({ a: [1, new Map([[1, 2]])] }, null, { pretty: false })
+            if (s !== '{ a: [ 1, new Map([ [ 1, 2 ] ]) ] }') { console.error(s); process.exit(1) }
+            console.log('smoke ok')
+          "
